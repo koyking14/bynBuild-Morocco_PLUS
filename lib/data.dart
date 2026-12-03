@@ -6,6 +6,18 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'notify.dart';
 
 const apiKey = String.fromEnvironment('API_KEY');
+String runtimeKey = apiKey;
+const kNoKey = 'مفتاح API-Football غير مضبوط. أدخله من الزر أدناه (يُحفظ على جهازك).';
+
+Future<void> loadKey() async {
+  final p = (await SharedPreferences.getInstance()).getString('api_key');
+  if (p != null && p.isNotEmpty) runtimeKey = p;
+}
+
+Future<void> saveKey(String k) async {
+  runtimeKey = k.replaceAll(RegExp(r'\s'), '').replaceAll('"', '').replaceAll("'", '');
+  await (await SharedPreferences.getInstance()).setString('api_key', runtimeKey);
+}
 const _live = ['1H', '2H', 'HT', 'ET', 'BT', 'P', 'LIVE', 'INT'];
 const _done = ['FT', 'AET', 'PEN'];
 
@@ -60,8 +72,8 @@ class Fx {
 }
 
 Future<List> apiGet(String path, [Map<String, String>? q]) async {
-  if (apiKey.isEmpty) throw 'مفتاح API-Football غير موجود في هذا البناء. أضف السر API_FOOTBALL_KEY في GitHub (Settings > Secrets and variables > Actions) ثم أعد تشغيل البناء';
-  final r = await http.get(Uri.https('v3.football.api-sports.io', path, q), headers: {'x-apisports-key': apiKey}).timeout(const Duration(seconds: 15));
+  if (runtimeKey.isEmpty) throw kNoKey;
+  final r = await http.get(Uri.https('v3.football.api-sports.io', path, q), headers: {'x-apisports-key': runtimeKey}).timeout(const Duration(seconds: 15));
   if (r.statusCode != 200) throw 'خطأ من الخادم (${r.statusCode})';
   final d = jsonDecode(r.body);
   final e = d['errors'];

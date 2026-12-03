@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'data.dart';
 import 'match_page.dart';
 import 'notify.dart';
 import 'pages.dart';
@@ -12,6 +13,7 @@ final msgKey = GlobalKey<ScaffoldMessengerState>();
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await loadKey();
   void open(int id) => navKey.currentState?.push(MaterialPageRoute(builder: (_) => MatchPage(id)));
   await initFb(
     onOpen: open,
