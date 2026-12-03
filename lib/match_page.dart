@@ -115,7 +115,7 @@ class _Body extends ConsumerWidget {
       row(Icons.stadium, 'الملعب', f.venue),
       row(Icons.location_city, 'المدينة', f.city),
       row(Icons.sports, 'الحكم', f.referee),
-      row(Icons.schedule, 'الموعد (GMT+1)', '${hm(f.time)}  ${dmy(f.time)}'),
+      row(Icons.schedule, 'الموعد بتوقيت المغرب', '${hm(f.time)}  ${dmy(f.time)}'),
       const Head('المواجهات السابقة'),
       h2h.when(
           loading: () => const Sk(h: 60),

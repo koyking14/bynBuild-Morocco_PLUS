@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:timezone/data/latest.dart' as tzdata;
+import 'package:timezone/timezone.dart' as tz;
 import 'notify.dart';
 
 const _configuredApiBase = String.fromEnvironment('API_BASE_URL');
@@ -20,7 +22,12 @@ const _live = ['1H', '2H', 'HT', 'ET', 'BT', 'P', 'LIVE', 'INT'];
 const _done = ['FT', 'AET', 'PEN'];
 
 String msg(Object e) => e is String ? e : 'تعذّر الاتصال، تحقق من الإنترنت وحاول مجددًا';
-DateTime ma(DateTime t) => t.toUtc().add(const Duration(hours: 1));
+// Keep Moroccan time correct even when the phone is set to another timezone.
+final _moroccoTimezone = (() {
+  tzdata.initializeTimeZones();
+  return tz.getLocation('Africa/Casablanca');
+})();
+DateTime ma(DateTime t) => tz.TZDateTime.from(t.toUtc(), _moroccoTimezone);
 String hm(DateTime t) => DateFormat('HH:mm', 'en').format(ma(t));
 String dmy(DateTime t) => DateFormat('yyyy/MM/dd', 'en').format(ma(t));
 String ymd(DateTime t) => DateFormat('yyyy-MM-dd', 'en').format(ma(t));
@@ -75,13 +82,23 @@ Future<List> apiGet(String path, [Map<String, String>? q]) async {
     throw 'خادم البيانات غير مضبوط. يجب نشر Backend ثم تحديد API_BASE_URL أو FB_PROJECT_ID في إعدادات البناء.';
   }
   final params = <String, String>{'path': path.replaceFirst(RegExp(r'^/+'), ''), ...?q};
-  final uri = Uri.parse(base).replace(queryParameters: params);
+  late final Uri uri;
+  try {
+    uri = Uri.parse(base.trim()).replace(queryParameters: params);
+  } catch (_) {
+    throw 'عنوان خادم البيانات غير صالح. راجع API_BASE_URL في إعدادات بناء التطبيق.';
+  }
   final r = await http.get(uri).timeout(const Duration(seconds: 25));
+  if (r.statusCode == 404) {
+    throw 'دالة Firebase المسماة api غير موجودة (404). غالبًا لم يتم نشر Cloud Function، أو أن FB_PROJECT_ID / API_BASE_URL يشير إلى مشروع أو منطقة خاطئة. نشر APK وحده لا ينشر الخادم.';
+  }
   Map<String, dynamic> d;
   try {
-    d = jsonDecode(r.body) as Map<String, dynamic>;
+    final decoded = jsonDecode(r.body);
+    if (decoded is! Map<String, dynamic>) throw const FormatException('Expected JSON object');
+    d = decoded;
   } catch (_) {
-    throw 'استجابة غير صالحة من خادم البيانات (${r.statusCode})';
+    throw 'استجابة غير صالحة من خادم البيانات (${r.statusCode}). تحقق من رابط Cloud Function وحالة نشرها.';
   }
   if (r.statusCode != 200) {
     final errors = d['errors'];

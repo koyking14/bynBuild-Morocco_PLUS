@@ -109,7 +109,18 @@ async function cachedApi(p) {
       error.status = response.status || 502;
       throw error;
     }
-    await ref.set({ payload, savedAt: now, expiresAt: now + cacheTtl(normalized) });
+    const fixtureIdsRequest = new URL(normalized, 'https://v3.football.api-sports.io').pathname === '/fixtures'
+      && (new URL(normalized, 'https://v3.football.api-sports.io').searchParams.has('id')
+        || new URL(normalized, 'https://v3.football.api-sports.io').searchParams.has('ids'));
+    const finalStatuses = new Set(['FT', 'AET', 'PEN', 'AWD', 'WO', 'CANC', 'ABD']);
+    const rows = Array.isArray(payload.response) ? payload.response : [];
+    // Finished match centres are immutable for practical purposes; cache them longer
+    // so opening an old match does not consume the free API quota every few minutes.
+    const ttl = fixtureIdsRequest && rows.length > 0
+      && rows.every((f) => finalStatuses.has(f.fixture?.status?.short))
+      ? 7 * 24 * 60 * 60 * 1000
+      : cacheTtl(normalized);
+    await ref.set({ payload, savedAt: now, expiresAt: now + ttl });
     await lockRef.delete().catch(() => {});
     return payload;
   } catch (e) {
@@ -128,7 +139,10 @@ exports.api = onRequest({ region: 'us-central1', cors: true, secrets: [KEY], tim
   if (req.method !== 'GET') return res.status(405).json({ errors: { method: 'GET only' }, response: [] });
   try {
     const route = String(req.query.path || '').replace(/^\/+/, '');
-    if (!route) return res.status(400).json({ errors: { path: 'Missing path' }, response: [] });
+    // Lightweight deployment check. It deliberately does not call API-Football.
+    if (!route || route === 'health') {
+      return res.status(200).json({ ok: true, service: 'Morocco+', function: 'api', region: 'us-central1' });
+    }
     const allowedParams = {
       fixtures: new Set(['id', 'ids', 'live', 'date', 'timezone', 'h2h', 'last', 'team', 'next', 'league', 'season', 'from', 'to', 'status', 'round', 'venue']),
       'fixtures/events': new Set(['fixture', 'team', 'player', 'type']),
@@ -191,7 +205,11 @@ async function tick(t) {
     const s = (await ref.get()).data();
     const st = f.fixture.status.short, evs = f.events || [], tid = tidOf(t, f), sc = score(f), out = [];
     if (!s) {
-      if (st === '1H') out.push(['start', '🟢 انطلقت المباراة', sc]);
+      // The first poll may happen after kickoff (for example after a deploy).
+      // Still notify that the Moroccan match is currently in progress.
+      if (['1H', '2H', 'HT', 'ET', 'BT', 'P', 'LIVE', 'INT'].includes(st)) {
+        out.push(['start', st === '1H' ? '🟢 انطلقت المباراة' : '🟢 المباراة جارية الآن', sc]);
+      }
     } else {
       if (st === 'HT' && s.st !== 'HT') out.push(['ht', '⏸ نهاية الشوط الأول', sc]);
       if (st === '2H' && s.st === 'HT') out.push(['start', '▶️ بداية الشوط الثاني', sc]);
@@ -235,11 +253,19 @@ exports.live = onSchedule({ schedule: 'every 2 minutes', secrets: [KEY], timeout
   await tick(t);
 });
 
+function moroccoDate(date) {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Africa/Casablanca', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).formatToParts(date);
+  const values = Object.fromEntries(parts.map((p) => [p.type, p.value]));
+  return `${values.year}-${values.month}-${values.day}`;
+}
+
 exports.sync = onSchedule({ schedule: 'every 12 hours', secrets: [KEY] }, async () => {
   const t = await teams();
   for (let d = 0; d < 3; d++) {
-    const day = new Date(Date.now() + d * 864e5).toISOString().slice(0, 10);
-    for (const f of await api('/fixtures?date=' + day)) {
+    const day = moroccoDate(new Date(Date.now() + d * 864e5));
+    for (const f of await api('/fixtures?date=' + day + '&timezone=Africa/Casablanca')) {
       if (!(t[f.teams.home.id] || t[f.teams.away.id])) continue;
       await db.doc('upcoming/' + f.fixture.id).set({ ts: Date.parse(f.fixture.date), tid: tidOf(t, f), title: `${f.teams.home.name} - ${f.teams.away.name}` }, { merge: true });
     }
