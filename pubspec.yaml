@@ -1,0 +1,20 @@
+name: morocco_plus
+description: Morocco+ national teams
+publish_to: none
+version: 1.0.0+1
+environment:
+  sdk: '>=3.3.0 <4.0.0'
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  flutter_riverpod: ^2.6.1
+  http: ^1.2.2
+  intl: ^0.19.0
+  shared_preferences: ^2.3.4
+  firebase_core: ^3.8.1
+  firebase_messaging: ^15.1.6
+  google_fonts: ^6.2.1
+flutter:
+  uses-material-design: true
