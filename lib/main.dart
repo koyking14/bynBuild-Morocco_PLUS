@@ -13,7 +13,6 @@ final msgKey = GlobalKey<ScaffoldMessengerState>();
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await loadKey();
   void open(int id) => navKey.currentState?.push(MaterialPageRoute(builder: (_) => MatchPage(id)));
   await initFb(
     onOpen: open,

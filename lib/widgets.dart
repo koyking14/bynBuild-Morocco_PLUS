@@ -37,31 +37,6 @@ class Err extends StatelessWidget {
   const Err(this.m, this.retry, {super.key});
   final String m;
   final VoidCallback retry;
-  bool get _key => m == kNoKey || m.startsWith('رفض المزود');
-
-  Future<void> _ask(BuildContext c) async {
-    final ctl = TextEditingController();
-    final k = await showDialog<String>(
-        context: c,
-        builder: (d) => AlertDialog(
-              title: const Text('مفتاح API-Football'),
-              content: TextField(controller: ctl, textDirection: TextDirection.ltr, decoration: const InputDecoration(hintText: 'الصق المفتاح هنا')),
-              actions: [TextButton(onPressed: () => Navigator.pop(d), child: const Text('إلغاء')), FilledButton(onPressed: () => Navigator.pop(d, ctl.text), child: const Text('حفظ'))],
-            ));
-    if (k == null || k.trim().isEmpty || !c.mounted) return;
-    await saveKey(k);
-    if (!c.mounted) return;
-    final cn = ProviderScope.containerOf(c);
-    cn.invalidate(teamsP);
-    cn.invalidate(liveP);
-    cn.invalidate(dayP);
-    cn.invalidate(teamFxP);
-    cn.invalidate(squadP);
-    cn.invalidate(favFxP);
-    cn.invalidate(detailP);
-    cn.invalidate(h2hP);
-    retry();
-  }
 
   @override
   Widget build(BuildContext context) => Center(
@@ -72,7 +47,6 @@ class Err extends StatelessWidget {
             const SizedBox(height: 12),
             Text(m, textAlign: TextAlign.center),
             const SizedBox(height: 12),
-            if (_key) ...[FilledButton(onPressed: () => _ask(context), child: const Text('إدخال مفتاح API-Football')), const SizedBox(height: 8)],
             FilledButton.tonal(onPressed: retry, child: const Text('إعادة المحاولة')),
           ])));
 }

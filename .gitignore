@@ -5,3 +5,7 @@ build/
 .packages
 pubspec.lock
 node_modules/
+
+# Never commit private API credentials
+config/api_key.txt
+config/firebase.env

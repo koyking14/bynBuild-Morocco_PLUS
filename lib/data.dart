@@ -5,19 +5,17 @@ import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'notify.dart';
 
-const apiKey = String.fromEnvironment('API_KEY');
-String runtimeKey = apiKey;
-const kNoKey = 'مفتاح API-Football غير مضبوط. أدخله من الزر أدناه (يُحفظ على جهازك).';
+const _configuredApiBase = String.fromEnvironment('API_BASE_URL');
+const _firebaseProjectId = String.fromEnvironment('FB_PROJECT_ID');
 
-Future<void> loadKey() async {
-  final p = (await SharedPreferences.getInstance()).getString('api_key');
-  if (p != null && p.isNotEmpty) runtimeKey = p;
+String get _apiBaseUrl {
+  if (_configuredApiBase.isNotEmpty) return _configuredApiBase;
+  if (_firebaseProjectId.isNotEmpty) {
+    return 'https://us-central1-$_firebaseProjectId.cloudfunctions.net/api';
+  }
+  return '';
 }
 
-Future<void> saveKey(String k) async {
-  runtimeKey = k.replaceAll(RegExp(r'\s'), '').replaceAll('"', '').replaceAll("'", '');
-  await (await SharedPreferences.getInstance()).setString('api_key', runtimeKey);
-}
 const _live = ['1H', '2H', 'HT', 'ET', 'BT', 'P', 'LIVE', 'INT'];
 const _done = ['FT', 'AET', 'PEN'];
 
@@ -72,13 +70,29 @@ class Fx {
 }
 
 Future<List> apiGet(String path, [Map<String, String>? q]) async {
-  if (runtimeKey.isEmpty) throw kNoKey;
-  final r = await http.get(Uri.https('v3.football.api-sports.io', path, q), headers: {'x-apisports-key': runtimeKey}).timeout(const Duration(seconds: 15));
-  if (r.statusCode != 200) throw 'خطأ من الخادم (${r.statusCode})';
-  final d = jsonDecode(r.body);
+  final base = _apiBaseUrl;
+  if (base.isEmpty) {
+    throw 'خادم البيانات غير مضبوط. يجب نشر Backend ثم تحديد API_BASE_URL أو FB_PROJECT_ID في إعدادات البناء.';
+  }
+  final params = <String, String>{'path': path.replaceFirst(RegExp(r'^/+'), ''), ...?q};
+  final uri = Uri.parse(base).replace(queryParameters: params);
+  final r = await http.get(uri).timeout(const Duration(seconds: 25));
+  Map<String, dynamic> d;
+  try {
+    d = jsonDecode(r.body) as Map<String, dynamic>;
+  } catch (_) {
+    throw 'استجابة غير صالحة من خادم البيانات (${r.statusCode})';
+  }
+  if (r.statusCode != 200) {
+    final errors = d['errors'];
+    if (errors is Map && errors.isNotEmpty) throw 'خادم البيانات: ${errors.values.first}';
+    throw 'خطأ من خادم البيانات (${r.statusCode})';
+  }
   final e = d['errors'];
-  if (e is Map && e.isNotEmpty) throw 'رفض المزود الطلب: ${e.values.first}';
-  return d['response'] as List;
+  if (e is Map && e.isNotEmpty) throw 'رفض API-Football الطلب: ${e.values.first}';
+  final response = d['response'];
+  if (response is! List) throw 'تنسيق البيانات المستلمة غير صحيح';
+  return response;
 }
 
 Future<List<Fx>> _fx(Map<String, String> q) async => [for (final x in await apiGet('/fixtures', q)) Fx(x as Map<String, dynamic>)];
@@ -112,7 +126,7 @@ final liveP = StreamProvider.autoDispose<List<Fx>>((ref) async* {
     } catch (e) {
       if (first) rethrow;
     }
-    await Future.delayed(const Duration(seconds: 15));
+    await Future.delayed(const Duration(minutes: 2));
   }
 });
 
@@ -121,14 +135,16 @@ final detailP = StreamProvider.autoDispose.family<Fx, int>((ref, id) async* {
   while (true) {
     Fx? f;
     try {
-      f = Fx((await apiGet('/fixtures', {'id': '$id'})).first as Map<String, dynamic>);
+      final rows = await apiGet('/fixtures', {'ids': '$id'});
+      if (rows.isEmpty) throw 'لم تصل بيانات هذه المباراة من المزود';
+      f = Fx(rows.first as Map<String, dynamic>);
       first = false;
       yield f;
     } catch (e) {
       if (first) rethrow;
     }
     if (f != null && f.done) return;
-    await Future.delayed(Duration(seconds: f != null && f.live ? 15 : 60));
+    await Future.delayed(Duration(minutes: f != null && f.live ? 2 : 10));
   }
 });
 
