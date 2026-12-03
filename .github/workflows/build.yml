@@ -5,8 +5,51 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      SRC_API_KEY: ${{ secrets.API_FOOTBALL_KEY || vars.API_FOOTBALL_KEY }}
+      SRC_FB_API_KEY: ${{ secrets.FB_API_KEY }}
+      SRC_FB_APP_ID: ${{ secrets.FB_APP_ID }}
+      SRC_FB_SENDER_ID: ${{ secrets.FB_SENDER_ID }}
+      SRC_FB_PROJECT_ID: ${{ secrets.FB_PROJECT_ID }}
     steps:
       - uses: actions/checkout@v4
+      - name: Load keys (secrets first, then config files)
+        run: |
+          K="$(printf %s "$SRC_API_KEY" | tr -d '[:space:]')"
+          if [ -z "$K" ] && [ -f config/api_key.txt ]; then
+            K="$( (grep -v '^#' config/api_key.txt || true) | tr -d '[:space:]\r\"'"'" )"
+          fi
+          [ -n "$K" ] && echo "::add-mask::$K"
+          echo "API_KEY=$K" >> "$GITHUB_ENV"
+          for N in FB_API_KEY FB_APP_ID FB_SENDER_ID FB_PROJECT_ID; do
+            S="SRC_$N"; V="${!S}"
+            if [ -z "$V" ] && [ -f config/firebase.env ]; then
+              V="$( (grep "^$N=" config/firebase.env || true) | head -1 | cut -d= -f2- | tr -d '[:space:]\r\"'"'" )"
+            fi
+            echo "$N=$V" >> "$GITHUB_ENV"
+          done
+      - name: Verify API-Football key
+        run: |
+          KEY="$API_KEY"
+          if [ -z "$KEY" ]; then
+            echo "::error::API key is missing. Paste it into config/api_key.txt (or add secret API_FOOTBALL_KEY), then re-run."
+            exit 1
+          fi
+          curl -sS --max-time 30 -H "x-apisports-key: $KEY" "https://v3.football.api-sports.io/teams?search=morocco" -o r.json
+          python3 - <<'PY'
+          import json, sys
+          try:
+              d = json.load(open('r.json'))
+          except Exception as e:
+              print('::error::API-Football returned an invalid response:', e); sys.exit(1)
+          if d.get('errors'):
+              print('::error::API-Football rejected the key/request:', d['errors']); sys.exit(1)
+          n = [x['team']['name'] for x in d.get('response', []) if x['team'].get('national') and x['team']['name'].lower().startswith('morocco')]
+          if not n:
+              print('::error::API-Football returned no Morocco national teams'); sys.exit(1)
+          print('API OK. Morocco national teams:', n)
+          PY
+          rm -f r.json
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -26,13 +69,13 @@ jobs:
           pip install pillow && python tools/icon.py
       - run: flutter pub get
       - name: Build
-        run: >
-          flutter build apk --release
-          --dart-define=API_KEY=${{ secrets.API_FOOTBALL_KEY }}
-          --dart-define=FB_API_KEY=${{ secrets.FB_API_KEY }}
-          --dart-define=FB_APP_ID=${{ secrets.FB_APP_ID }}
-          --dart-define=FB_SENDER_ID=${{ secrets.FB_SENDER_ID }}
-          --dart-define=FB_PROJECT_ID=${{ secrets.FB_PROJECT_ID }}
+        run: |
+          flutter build apk --release \
+            --dart-define=API_KEY="$API_KEY" \
+            --dart-define=FB_API_KEY="$FB_API_KEY" \
+            --dart-define=FB_APP_ID="$FB_APP_ID" \
+            --dart-define=FB_SENDER_ID="$FB_SENDER_ID" \
+            --dart-define=FB_PROJECT_ID="$FB_PROJECT_ID"
       - uses: actions/upload-artifact@v4
         with:
           name: morocco-plus-apk

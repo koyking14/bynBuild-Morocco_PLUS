@@ -60,7 +60,7 @@ class Fx {
 }
 
 Future<List> apiGet(String path, [Map<String, String>? q]) async {
-  if (apiKey.isEmpty) throw 'مفتاح API-Football غير مضبوط في إعدادات البناء';
+  if (apiKey.isEmpty) throw 'مفتاح API-Football غير موجود في هذا البناء. أضف السر API_FOOTBALL_KEY في GitHub (Settings > Secrets and variables > Actions) ثم أعد تشغيل البناء';
   final r = await http.get(Uri.https('v3.football.api-sports.io', path, q), headers: {'x-apisports-key': apiKey}).timeout(const Duration(seconds: 15));
   if (r.statusCode != 200) throw 'خطأ من الخادم (${r.statusCode})';
   final d = jsonDecode(r.body);
