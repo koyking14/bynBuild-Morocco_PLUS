@@ -7,16 +7,7 @@ import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 import 'notify.dart';
 
-const _configuredApiBase = String.fromEnvironment('API_BASE_URL');
-const _firebaseProjectId = String.fromEnvironment('FB_PROJECT_ID');
-
-String get _apiBaseUrl {
-  if (_configuredApiBase.isNotEmpty) return _configuredApiBase;
-  if (_firebaseProjectId.isNotEmpty) {
-    return 'https://us-central1-$_firebaseProjectId.cloudfunctions.net/api';
-  }
-  return '';
-}
+const _apiBaseUrl = String.fromEnvironment('API_BASE_URL');
 
 const _live = ['1H', '2H', 'HT', 'ET', 'BT', 'P', 'LIVE', 'INT'];
 const _done = ['FT', 'AET', 'PEN'];
@@ -79,18 +70,18 @@ class Fx {
 Future<List> apiGet(String path, [Map<String, String>? q]) async {
   final base = _apiBaseUrl;
   if (base.isEmpty) {
-    throw 'خادم البيانات غير مضبوط. يجب نشر Backend ثم تحديد API_BASE_URL أو FB_PROJECT_ID في إعدادات البناء.';
+    throw 'رابط خادم المغرب+ غير مضبوط. أضف API_BASE_URL في إعدادات بناء التطبيق.';
   }
   final params = <String, String>{'path': path.replaceFirst(RegExp(r'^/+'), ''), ...?q};
   late final Uri uri;
   try {
     uri = Uri.parse(base.trim()).replace(queryParameters: params);
   } catch (_) {
-    throw 'عنوان خادم البيانات غير صالح. راجع API_BASE_URL في إعدادات بناء التطبيق.';
+    throw 'عنوان خادم المغرب+ غير صالح. راجع API_BASE_URL في إعدادات البناء.';
   }
   final r = await http.get(uri).timeout(const Duration(seconds: 25));
   if (r.statusCode == 404) {
-    throw 'دالة Firebase المسماة api غير موجودة (404). غالبًا لم يتم نشر Cloud Function، أو أن FB_PROJECT_ID / API_BASE_URL يشير إلى مشروع أو منطقة خاطئة. نشر APK وحده لا ينشر الخادم.';
+    throw 'خادم المغرب+ غير موجود (404). تأكد من أن رابط Cloudflare Worker في API_BASE_URL صحيح وأن Worker منشور.';
   }
   Map<String, dynamic> d;
   try {
@@ -98,7 +89,7 @@ Future<List> apiGet(String path, [Map<String, String>? q]) async {
     if (decoded is! Map<String, dynamic>) throw const FormatException('Expected JSON object');
     d = decoded;
   } catch (_) {
-    throw 'استجابة غير صالحة من خادم البيانات (${r.statusCode}). تحقق من رابط Cloud Function وحالة نشرها.';
+    throw 'استجابة غير صالحة من خادم المغرب+ (${r.statusCode}). تحقق من رابط Cloudflare Worker.';
   }
   if (r.statusCode != 200) {
     final errors = d['errors'];

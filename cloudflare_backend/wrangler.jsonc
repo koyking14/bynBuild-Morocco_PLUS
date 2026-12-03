@@ -1,0 +1,26 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "morocco-plus-api",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-03",
+  "workers_dev": true,
+  "observability": { "enabled": true },
+  "vars": {
+    "API_DAILY_BUDGET": "75",
+    "API_MINUTE_BUDGET": "8"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "morocco-plus-db",
+      "database_id": "REPLACE_WITH_D1_DATABASE_ID",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "triggers": {
+    "crons": [
+      "*/5 * * * *",
+      "0 */12 * * *"
+    ]
+  }
+}

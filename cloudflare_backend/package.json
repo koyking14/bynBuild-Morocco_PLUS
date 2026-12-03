@@ -1,0 +1,15 @@
+{
+  "name": "morocco-plus-cloudflare-backend",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler d1 migrations apply DB --remote && wrangler deploy",
+    "deploy-worker": "wrangler deploy",
+    "db:migrate": "wrangler d1 migrations apply DB --remote",
+    "test": "node tests/smoke.mjs"
+  },
+  "devDependencies": {
+    "wrangler": "^4.50.0"
+  }
+}
